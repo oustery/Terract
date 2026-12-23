@@ -1,0 +1,24 @@
+# Gradle
+.gradle/
+build/
+local.properties
+
+# Android build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Native (Rust) build artifacts
+app/src/main/jniLibs/
+rust/target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+captures/
+
+# Misc
+.DS_Store
+scripts/_extracted_web.js

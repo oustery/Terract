@@ -1,0 +1,96 @@
+//! JNI entry points. Kotlin declares these in
+//! `com.oustery.terract.bridge.NativeBridge`; symbol names follow the
+//! standard `Java_<package>_<class>_<method>` convention.
+
+use jni::objects::{JClass, JObject, JString};
+use jni::sys::{jboolean, jint, jstring};
+use jni::JNIEnv;
+
+use crate::bridge::android::AndroidBridge;
+use crate::{Config, INSTANCE};
+
+fn empty_string(env: &JNIEnv) -> jstring {
+    env.new_string("")
+        .map(|s| s.into_raw())
+        .unwrap_or_else(|_| std::ptr::null_mut())
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStart(
+    env: JNIEnv,
+    _class: JClass,
+    root_dir: JString,
+    http_port: jint,
+    ftp_port: jint,
+    system_bridge: JObject,
+) -> jstring {
+    let fail = |env: &JNIEnv, msg: &str| -> jstring {
+        eprintln!("terract: nativeStart failed: {msg}");
+        empty_string(env)
+    };
+
+    if http_port as u16 == 0 || ftp_port as u16 == 0 {
+        return fail(&env, "invalid port (0)");
+    }
+
+    let root = match env.get_string(&root_dir) {
+        Ok(s) => s.to_string_lossy().into_owned(),
+        Err(e) => return fail(&env, &e.to_string()),
+    };
+
+    let token = match crate::generate_token() {
+        Ok(t) => t,
+        Err(e) => return fail(&env, &e.to_string()),
+    };
+    let token_for_return = token.clone();
+
+    let bridge = match AndroidBridge::new(&env, system_bridge) {
+        Ok(b) => b,
+        Err(e) => return fail(&env, &e),
+    };
+
+    let config = Config {
+        root: root.into(),
+        http_port: http_port as u16,
+        ftp_port: ftp_port as u16,
+        token,
+        bridge,
+    };
+
+    match crate::start(config) {
+        Ok(_) => match env.new_string(&token_for_return) {
+            Ok(s) => s.into_raw(),
+            Err(e) => {
+                eprintln!("terract: cannot return token: {e}");
+                empty_string(&env)
+            }
+        },
+        Err(e) => fail(&env, &e.to_string()),
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStop(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    match INSTANCE.lock().ok().and_then(|mut g| g.take()) {
+        Some(terract) => {
+            terract.stop();
+            1
+        }
+        None => 0,
+    }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeIsRunning(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jboolean {
+    if crate::is_running() {
+        1
+    } else {
+        0
+    }
+}
