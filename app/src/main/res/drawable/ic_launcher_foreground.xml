@@ -1,0 +1,26 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Terract launcher glyph: a terraced field (three stepped ridges)
+         over a signal wave, drawn in the safe 66x66 dp central zone. -->
+    <group
+        android:scaleX="0.62"
+        android:scaleY="0.62"
+        android:translateX="20.5"
+        android:translateY="20.5">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M10,62 L30,34 L42,48 L52,36 L74,62 Z" />
+        <path
+            android:fillColor="#7BE0AD"
+            android:pathData="M18,70 h72 v6 a3,3 0 0 1 -3,3 h-66 a3,3 0 0 1 -3,-3 Z" />
+        <path
+            android:strokeColor="#7BE0AD"
+            android:strokeWidth="5"
+            android:fillColor="#00000000"
+            android:strokeLineCap="round"
+            android:pathData="M42,18 a14,14 0 0 1 14,14 M42,8 a24,24 0 0 1 24,24" />
+    </group>
+</vector>

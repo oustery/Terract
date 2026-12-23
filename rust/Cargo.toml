@@ -1,0 +1,39 @@
+[package]
+name = "terract_core"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Terract core: HTTP + FTP file sharing with clipboard and device APIs, built as a cdylib for Android (JNI) and a desktop dev binary."
+
+[lib]
+name = "terract_core"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "terract"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+axum = "0.8"
+getrandom = "0.4"
+libunftp = { version = "0.27", default-features = false, features = ["ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tracing = "0.1"
+unftp-core = "0.1"
+unftp-sbe-fs = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+ctrlc = "3"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

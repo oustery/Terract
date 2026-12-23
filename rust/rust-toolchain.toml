@@ -1,0 +1,5 @@
+[toolchain]
+# libunftp 0.27 uses edition 2024, which requires Rust 1.85+.
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-linux-android", "armv7-linux-androideabi"]

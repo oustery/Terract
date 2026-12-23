@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Terract</title>
+<style>
+  :root {
+    --bg: #0e1512;
+    --panel: #141d18;
+    --panel-2: #1a2620;
+    --border: #24352c;
+    --text: #e8efe9;
+    --muted: #8fa398;
+    --accent: #46d18f;
+    --accent-dark: #2fae74;
+    --danger: #ff6b6b;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .hidden { display: none !important; }
+  button {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 7px 14px;
+    cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover { background: #21312a; border-color: #33524461; }
+  button.primary {
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
+    color: #06281a;
+    font-weight: 600;
+  }
+  button.primary:hover { background: var(--accent); }
+  button.ghost { background: transparent; }
+  button.ghost:hover { background: var(--panel-2); }
+  button.danger:hover { border-color: var(--danger); color: var(--danger); }
+  input, textarea {
+    font: inherit;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    outline: none;
+  }
+  input:focus, textarea:focus { border-color: var(--accent-dark); }
+  h1 { margin: 8px 0 4px; font-size: 26px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+
+  /* ---------- login ---------- */
+  #login {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 400px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 32px 28px;
+    text-align: center;
+  }
+  .logo {
+    width: 56px; height: 56px;
+    margin: 0 auto 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 30px; font-weight: 700;
+    color: #06281a;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+    border-radius: 16px;
+  }
+  .login-card p { color: var(--muted); margin: 0 0 18px; }
+  .login-card input { width: 100%; margin-bottom: 12px; font-size: 13px; letter-spacing: .5px; }
+  .login-card button { width: 100%; padding: 10px; }
+  .error { color: var(--danger); font-size: 13px; margin-top: 10px; min-height: 18px; }
+
+  /* ---------- main layout ---------- */
+  #main { max-width: 1000px; margin: 0 auto; padding: 0 16px 60px; }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 0 14px;
+    position: sticky;
+    top: 0;
+    background: linear-gradient(var(--bg) 80%, transparent);
+    z-index: 5;
+  }
+  .brand { font-size: 19px; font-weight: 700; display: flex; align-items: center; gap: 9px; }
+  .logo-sm {
+    width: 30px; height: 30px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 16px; font-weight: 700; color: #06281a;
+    background: linear-gradient(135deg, var(--accent), var(--accent-dark));
+    border-radius: 9px;
+  }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+  .badge {
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px 11px;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 18px;
+  }
+  .tabs button {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    border-radius: 10px 10px 0 0;
+    padding: 9px 16px;
+    border-bottom: 2px solid transparent;
+  }
+  .tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .tabs button:hover { background: transparent; }
+
+  /* ---------- files ---------- */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: 14px; min-width: 0; }
+  .crumbs button { padding: 3px 8px; border-radius: 8px; font-size: 13px; }
+  .crumbs span { color: var(--muted); }
+  .toolbar-actions { display: flex; gap: 8px; }
+  .table-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: auto;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  thead th {
+    text-align: left;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: var(--panel);
+  }
+  tbody td { padding: 9px 14px; border-bottom: 1px solid #1c2a23; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover td { background: var(--panel-2); }
+  td.name { cursor: default; }
+  td.name.dir { cursor: pointer; color: var(--accent); }
+  .ficon { display: inline-block; width: 1.1em; text-align: center; }
+  td.actions { white-space: nowrap; text-align: right; }
+  td.actions button { padding: 3px 10px; font-size: 12px; }
+  td.actions button + button { margin-left: 6px; }
+  .empty { padding: 34px; text-align: center; color: var(--muted); }
+  th:nth-child(2), td:nth-child(2) { width: 90px; }
+  th:nth-child(3), td:nth-child(3) { width: 180px; }
+
+  /* ---------- clipboard / device ---------- */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+  }
+  #clipboardText {
+    width: 100%;
+    min-height: 220px;
+    resize: vertical;
+    font-size: 14px;
+    margin-bottom: 12px;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 12px;
+  }
+  .cell { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; }
+  .cell .key { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 3px; }
+  .cell .val { word-break: break-word; }
+
+  /* ---------- toast ---------- */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    transform: translateX(-50%);
+    background: #21312a;
+    border: 1px solid #33524461;
+    color: var(--text);
+    border-radius: 12px;
+    padding: 10px 18px;
+    font-size: 14px;
+    max-width: 90vw;
+    box-shadow: 0 8px 30px rgba(0,0,0,.45);
+    z-index: 50;
+  }
+</style>
+</head>
+<body>
+
+<div id="login" class="hidden">
+  <div class="login-card">
+    <div class="logo">T</div>
+    <h1>Terract</h1>
+    <p>Enter the access token shown in the Terract app on your phone.</p>
+    <input id="tokenInput" type="password" placeholder="access token" autocomplete="off" spellcheck="false">
+    <button id="connectBtn" class="primary">Connect</button>
+    <div id="loginError" class="error"></div>
+  </div>
+</div>
+
+<div id="main" class="hidden">
+  <header>
+    <div class="brand"><span class="logo-sm">T</span>Terract</div>
+    <div class="header-right">
+      <span id="ipBadge" class="badge">…</span>
+      <button id="stopBtn" class="ghost">Stop server</button>
+      <button id="disconnectBtn" class="ghost">Disconnect</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="files" class="active">Files</button>
+    <button data-tab="clipboard">Clipboard</button>
+    <button data-tab="device">Device</button>
+  </nav>
+
+  <main id="tabFiles">
+    <div class="toolbar">
+      <div id="crumbs" class="crumbs"></div>
+      <div class="toolbar-actions">
+        <button id="newFolderBtn">+ Folder</button>
+        <button id="uploadBtn">Upload</button>
+        <input id="uploadInput" type="file" multiple hidden>
+        <button id="refreshBtn" class="ghost" title="Refresh">&#x21bb;</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Name</th><th>Size</th><th>Modified</th><th></th></tr>
+        </thead>
+        <tbody id="filesBody"></tbody>
+      </table>
+      <div id="emptyHint" class="empty hidden">Empty directory</div>
+    </div>
+  </main>
+
+  <main id="tabClipboard" class="hidden">
+    <div class="card">
+      <h2>Device clipboard</h2>
+      <textarea id="clipboardText" placeholder="Paste text here, then press &quot;Copy to phone&quot;…"></textarea>
+      <div class="row">
+        <button id="copyToDevice" class="primary">Copy to phone</button>
+        <button id="loadFromDevice" class="ghost">Read from phone</button>
+        <button id="copyToLocal" class="ghost">Copy to this computer</button>
+      </div>
+    </div>
+  </main>
+
+  <main id="tabDevice" class="hidden">
+    <div class="card">
+      <h2>Device</h2>
+      <div id="deviceGrid" class="grid"></div>
+    </div>
+  </main>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+"use strict";
+
+const state = {
+  token: localStorage.getItem("terract_token") || "",
+  path: "",
+  tab: "files",
+};
+
+const $ = (sel) => document.querySelector(sel);
+
+let toastTimer = null;
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.classList.remove("hidden");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 3500);
+}
+
+function fmtSize(n) {
+  if (n < 1024) return n + " B";
+  const units = ["KB", "MB", "GB", "TB"];
+  let u = -1;
+  do { n /= 1024; u++; } while (n >= 1024 && u < units.length - 1);
+  return n.toFixed(n >= 100 ? 0 : 1) + " " + units[u];
+}
+
+function joinPath(dir, name) { return dir ? dir + "/" + name : name; }
+
+/* ---------- API ---------- */
+
+async function api(path, opts) {
+  opts = opts || {};
+  const headers = Object.assign({}, opts.headers || {});
+  headers["Authorization"] = "Bearer " + state.token;
+  const res = await fetch("/api" + path, {
+    method: opts.method || "GET",
+    headers: headers,
+    body: opts.body,
+  });
+  if (res.status === 401) {
+    showLogin("Wrong token — enter the current one from the app");
+    return null;
+  }
+  if (!res.ok) {
+    let msg = res.status + " " + res.statusText;
+    try {
+      const j = await res.json();
+      if (j && j.error) msg = j.error;
+    } catch (e) { /* not json */ }
+    throw new Error(msg);
+  }
+  return res;
+}
+
+/* ---------- views ---------- */
+
+function showLogin(msg) {
+  $("#main").classList.add("hidden");
+  $("#login").classList.remove("hidden");
+  $("#loginError").textContent = msg || "";
+  $("#tokenInput").focus();
+}
+
+function showMain() {
+  $("#login").classList.add("hidden");
+  $("#main").classList.remove("hidden");
+  loadIpBadge();
+  if (state.tab === "files") loadFiles();
+  else if (state.tab === "clipboard") loadClipboard();
+  else if (state.tab === "device") loadDevice();
+}
+
+async function connect() {
+  const token = $("#tokenInput").value.trim();
+  if (!token) {
+    $("#loginError").textContent = "Enter the token";
+    return;
+  }
+  state.token = token;
+  localStorage.setItem("terract_token", token);
+  try {
+    const res = await api("/health");
+    if (res) showMain();
+  } catch (e) {
+    $("#loginError").textContent = e.message;
+  }
+}
+
+async function loadIpBadge() {
+  try {
+    const res = await api("/device");
+    if (!res) return;
+    const d = await res.json();
+    $("#ipBadge").textContent = d.ip + "  ·  HTTP " + d.httpPort + "  ·  FTP " + d.ftpPort;
+  } catch (e) { /* non-critical */ }
+}
+
+/* ---------- files tab ---------- */
+
+function renderCrumbs() {
+  const el = $("#crumbs");
+  el.innerHTML = "";
+  const parts = state.path ? state.path.split("/") : [];
+  const rootBtn = document.createElement("button");
+  rootBtn.textContent = "Root";
+  rootBtn.onclick = () => navigate("");
+  el.appendChild(rootBtn);
+  parts.forEach((p, i) => {
+    const sep = document.createElement("span");
+    sep.textContent = " / ";
+    el.appendChild(sep);
+    const b = document.createElement("button");
+    b.textContent = p;
+    b.onclick = () => navigate(parts.slice(0, i + 1).join("/"));
+    el.appendChild(b);
+  });
+}
+
+async function navigate(path) {
+  state.path = path;
+  await loadFiles();
+}
+
+async function loadFiles() {
+  try {
+    const res = await api("/files?path=" + encodeURIComponent(state.path));
+    if (!res) return;
+    const data = await res.json();
+    renderCrumbs();
+    const tbody = $("#filesBody");
+    tbody.innerHTML = "";
+    const entries = data.entries || [];
+    $("#emptyHint").classList.toggle("hidden", entries.length > 0);
+    for (const e of entries) {
+      const tr = document.createElement("tr");
+
+      const nameTd = document.createElement("td");
+      nameTd.className = "name" + (e.is_dir ? " dir" : "");
+      const icon = document.createElement("span");
+      icon.className = "ficon";
+      icon.textContent = e.is_dir ? "\u25B8" : "\u00B7";
+      nameTd.appendChild(icon);
+      nameTd.appendChild(document.createTextNode(" " + e.name));
+      if (e.is_dir) nameTd.onclick = () => navigate(e.path);
+
+      const sizeTd = document.createElement("td");
+      sizeTd.textContent = e.is_dir ? "—" : fmtSize(e.size);
+
+      const modTd = document.createElement("td");
+      modTd.textContent = e.modified ? new Date(e.modified * 1000).toLocaleString() : "—";
+
+      const actTd = document.createElement("td");
+      actTd.className = "actions";
+      if (!e.is_dir) {
+        const dl = document.createElement("button");
+        dl.className = "ghost";
+        dl.textContent = "Download";
+        dl.onclick = () => downloadFile(e);
+        actTd.appendChild(dl);
+      }
+      const del = document.createElement("button");
+      del.className = "ghost danger";
+      del.title = "Delete";
+      del.textContent = "\u2715";
+      del.onclick = () => deleteEntry(e);
+      actTd.appendChild(del);
+
+      tr.append(nameTd, sizeTd, modTd, actTd);
+      tbody.appendChild(tr);
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function downloadFile(e) {
+  try {
+    const res = await api("/files/download?path=" + encodeURIComponent(e.path));
+    if (!res) return;
+    const blob = await res.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = e.name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function deleteEntry(e) {
+  const label = e.path + (e.is_dir ? " (must be empty)" : "");
+  if (!confirm("Delete " + label + "?")) return;
+  try {
+    const res = await api("/files?path=" + encodeURIComponent(e.path), { method: "DELETE" });
+    if (res) {
+      toast("Deleted " + e.name);
+      loadFiles();
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function newFolder() {
+  const name = prompt("New folder name:");
+  if (!name || !name.trim()) return;
+  try {
+    const res = await api("/files/mkdir?path=" + encodeURIComponent(joinPath(state.path, name.trim())), {
+      method: "POST",
+    });
+    if (res) {
+      toast("Created " + name.trim());
+      loadFiles();
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function uploadFiles(fileList) {
+  for (const file of fileList) {
+    try {
+      const target = joinPath(state.path, file.name);
+      const res = await fetch("/api/files/upload?path=" + encodeURIComponent(target), {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + state.token },
+        body: file,
+      });
+      if (res.status === 401) {
+        showLogin("Wrong token — enter the current one from the app");
+        return;
+      }
+      if (!res.ok) {
+        let msg = res.status;
+        try { msg = (await res.json()).error || msg; } catch (e) { /* ignore */ }
+        throw new Error("Upload of " + file.name + " failed: " + msg);
+      }
+      toast("Uploaded " + file.name);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+  $("#uploadInput").value = "";
+  loadFiles();
+}
+
+/* ---------- clipboard tab ---------- */
+
+async function loadClipboard() {
+  try {
+    const res = await api("/clipboard");
+    if (!res) return;
+    const j = await res.json();
+    $("#clipboardText").value = j.text || "";
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function copyToDevice() {
+  try {
+    const res = await api("/clipboard", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: $("#clipboardText").value }),
+    });
+    if (res) toast("Copied to phone clipboard");
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function copyToLocal() {
+  const text = $("#clipboardText").value;
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("Copied to this computer");
+  } catch (e) {
+    toast("Cannot write local clipboard: " + e.message);
+  }
+}
+
+/* ---------- device tab ---------- */
+
+async function loadDevice() {
+  try {
+    const res = await api("/device");
+    if (!res) return;
+    const d = await res.json();
+    const rows = [
+      ["Name", d.name],
+      ["Manufacturer", d.manufacturer],
+      ["OS", d.os + (d.apiLevel ? " (API " + d.apiLevel + ")" : "")],
+      ["IP", d.ip],
+      ["All IPs", (d.ips || []).join(", ") || "—"],
+      ["HTTP port", d.httpPort],
+      ["FTP port", d.ftpPort],
+      ["Shared folder", d.root],
+      ["Battery",
+        typeof d.batteryPct === "number" && d.batteryPct >= 0
+          ? d.batteryPct + "%" + (d.charging ? " (charging)" : "")
+          : "—"],
+    ];
+    const grid = $("#deviceGrid");
+    grid.innerHTML = "";
+    for (const [k, v] of rows) {
+      const cell = document.createElement("div");
+      cell.className = "cell";
+      const key = document.createElement("div");
+      key.className = "key";
+      key.textContent = k;
+      const val = document.createElement("div");
+      val.className = "val";
+      val.textContent = v || "—";
+      cell.append(key, val);
+      grid.appendChild(cell);
+    }
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+/* ---------- stop server ---------- */
+
+async function stopServer() {
+  try {
+    const res = await api("/server/stop", { method: "POST" });
+    if (res) {
+      toast("Stopping server…");
+      setTimeout(() => showLogin("Server stopped on the phone"), 1500);
+    }
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+/* ---------- wiring ---------- */
+
+document.querySelectorAll(".tabs button").forEach((btn) => {
+  btn.onclick = () => {
+    state.tab = btn.dataset.tab;
+    document.querySelectorAll(".tabs button").forEach((b) =>
+      b.classList.toggle("active", b === btn)
+    );
+    const ids = { files: "tabFiles", clipboard: "tabClipboard", device: "tabDevice" };
+    for (const id of Object.keys(ids)) {
+      $("#" + ids[id]).classList.toggle("hidden", id !== state.tab);
+    }
+    if (state.tab === "files") loadFiles();
+    if (state.tab === "clipboard") loadClipboard();
+    if (state.tab === "device") loadDevice();
+  };
+});
+
+$("#connectBtn").onclick = connect;
+$("#tokenInput").addEventListener("keydown", (e) => { if (e.key === "Enter") connect(); });
+$("#disconnectBtn").onclick = () => {
+  state.token = "";
+  localStorage.removeItem("terract_token");
+  showLogin();
+};
+$("#stopBtn").onclick = stopServer;
+$("#newFolderBtn").onclick = newFolder;
+$("#refreshBtn").onclick = loadFiles;
+$("#uploadBtn").onclick = () => $("#uploadInput").click();
+$("#uploadInput").onchange = (e) => uploadFiles(e.target.files);
+$("#copyToDevice").onclick = copyToDevice;
+$("#loadFromDevice").onclick = loadClipboard;
+$("#copyToLocal").onclick = copyToLocal;
+
+/* ---------- init ---------- */
+
+if (state.token) {
+  (async () => {
+    try {
+      const res = await api("/health");
+      if (res) {
+        showMain();
+        return;
+      }
+    } catch (e) { /* fall through to login */ }
+    showLogin("Saved token was rejected — enter a new one");
+  })();
+} else {
+  showLogin();
+}
+</script>
+</body>
+</html>
