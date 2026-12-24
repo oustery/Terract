@@ -173,7 +173,8 @@ jobs:
       - name: Build debug APK
         run: |
           if ! ./gradlew :app:assembleDebug --no-daemon --stacktrace > "$RUNNER_TEMP/gradle.log" 2>&1; then
-            echo "::error file=.github/workflows/ci.yml,title=GRADLE::$(tail -80 "$RUNNER_TEMP/gradle.log" | tr '\n' ' ')"
+            CLEAN=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/gradle.log")
+            echo "::error file=.github/workflows/ci.yml,title=GRADLE::WHATWENTWRONG: $(printf '%s\n' "$CLEAN" | grep -A14 "What went wrong" | head -25 | tr '\n' ' ') || ERRORS: $(printf '%s\n' "$CLEAN" | grep -E "^e: |^> Task.*FAILED|error:|Execution failed|A problem occurred" | head -30 | tr '\n' ' ')"
             exit 1
           fi
           tail -8 "$RUNNER_TEMP/gradle.log"
