@@ -2,6 +2,7 @@ use super::{DeviceInfo, SystemBridge};
 use async_trait::async_trait;
 use jni::objects::JObject;
 use jni::{JNIEnv, JavaVM};
+use std::os::raw::c_void;
 use std::sync::Arc;
 
 /// Bridge implementation that calls back into the Kotlin `SystemBridge`
@@ -13,7 +14,7 @@ use std::sync::Arc;
 /// every call goes through [`AndroidBridge::with_env`], which attaches the
 /// current thread on demand.
 pub struct AndroidBridge {
-    vm: *mut jni::sys::JavaVM,
+    vm: *mut c_void,
     object: JObject,
 }
 

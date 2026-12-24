@@ -62,8 +62,8 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/files/download", get(download_file))
         .route("/clipboard", get(get_clipboard).post(set_clipboard))
         .route("/server/stop", post(stop_server))
-        .layer(axum::middleware::from_fn(auth_middleware))
-        .with_state(state.clone());
+        .with_state(state.clone())
+        .layer(axum::middleware::from_fn(auth_middleware));
 
     Router::new()
         .route("/", get(index))
@@ -278,7 +278,7 @@ async fn set_clipboard(State(state): State<Arc<AppState>>, body: Json<ClipboardB
     }
 }
 
-async fn stop_server(State(state): State<Arc<AppState>>) -> Response {
+async fn stop_server(State(_state): State<Arc<AppState>>) -> Response {
     // Take the instance out of the registry so concurrent stop calls are
     // no-ops, then stop on a dedicated thread: stop() shuts the runtime down,
     // which must not happen from inside a runtime task.

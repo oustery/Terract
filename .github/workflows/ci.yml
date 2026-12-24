@@ -153,7 +153,8 @@ jobs:
         run: |
           if ! cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release \
             > "$RUNNER_TEMP/cargonkd.log" 2>&1; then
-            echo "::error file=.github/workflows/ci.yml,title=CARGO-NDK::$(tail -80 "$RUNNER_TEMP/cargonkd.log" | tr '\n' ' ')"
+            N=$(grep -c "^error" "$RUNNER_TEMP/cargonkd.log" || true)
+            echo "::error file=.github/workflows/ci.yml,title=CARGO-NDK::ERRORS=$N | $(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cargonkd.log" | grep -A10 "^error\[" | head -150 | tr '\n' ' ')"
             exit 1
           fi
           tail -5 "$RUNNER_TEMP/cargonkd.log"

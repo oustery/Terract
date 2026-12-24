@@ -53,10 +53,12 @@ pub struct Terract {
 
 /// True while servers are running (checked from JNI and the web UI).
 pub fn is_running() -> bool {
-    INSTANCE
-        .lock()
-        .ok()
-        .and_then(|g| g.as_ref())
+    let guard = match INSTANCE.lock().ok() {
+        Some(g) => g,
+        None => return false,
+    };
+    guard
+        .as_ref()
         .map(|t| t.running.load(Ordering::SeqCst))
         .unwrap_or(false)
 }
@@ -98,6 +100,10 @@ pub fn start(config: Config) -> Result<Arc<Terract>, Error> {
 
     let (ftp_shutdown_tx, ftp_shutdown_rx) = tokio::sync::oneshot::channel();
 
+    // Keep a handle around for spawning tasks; the runtime itself is stored
+    // (moved) inside `Terract` for shutdown.
+    let handle = runtime.handle().clone();
+
     let terract = Arc::new(Terract {
         running: Arc::new(AtomicBool::new(true)),
         config: config.clone(),
@@ -123,11 +129,11 @@ pub fn start(config: Config) -> Result<Arc<Terract>, Error> {
     let http_addr = format!("0.0.0.0:{}", terract.config.http_port);
     let ftp_addr = format!("0.0.0.0:{}", terract.config.ftp_port);
 
-    let http_task = runtime.spawn(http::serve(state, http_addr));
+    let http_task = handle.spawn(http::serve(state, http_addr));
     if let Ok(mut slot) = terract.http_task.lock() {
         *slot = Some(http_task);
     }
-    runtime.spawn(ftp::serve(ftp_state, ftp_addr, ftp_shutdown_rx));
+    handle.spawn(ftp::serve(ftp_state, ftp_addr, ftp_shutdown_rx));
 
     tracing::info!(
         "terract started: http=0.0.0.0:{} ftp=0.0.0.0:{} root={}",

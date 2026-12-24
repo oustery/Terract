@@ -46,7 +46,7 @@ pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStart(
 
     let bridge = match AndroidBridge::new(&env, system_bridge) {
         Ok(b) => b,
-        Err(e) => return fail(&env, &e),
+        Err(e) => return fail(&env, &e.to_string()),
     };
 
     let config = Config {
