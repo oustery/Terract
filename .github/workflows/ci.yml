@@ -58,22 +58,6 @@ jobs:
           echo "using: ${{ steps.sdkmgr.outputs.path }}"
           echo "::notice file=.github/workflows/ci.yml,title=SDKMANAGER::sdkmanager at ${{ steps.sdkmgr.outputs.path }}; ANDROID_HOME=$ANDROID_HOME"
 
-      - name: Report SDK state (PROBE — always fails, ignore)
-        run: |
-          STATE=$( {
-            echo "sdkmanager=${{ steps.sdkmgr.outputs.path }}"
-            echo "ANDROID_HOME=$ANDROID_HOME"
-            echo "JAVA_HOME=$JAVA_HOME"
-            java -version 2>&1 | head -1
-            echo "sdk_root: $(ls "$ANDROID_HOME" 2>/dev/null | tr '\n' ' ')"
-            echo "platforms: $(ls "$ANDROID_HOME/platforms" 2>/dev/null | tr '\n' ' ')"
-            echo "build-tools: $(ls "$ANDROID_HOME/build-tools" 2>/dev/null | tr '\n' ' ')"
-            echo "ndk: $(ls "$ANDROID_HOME/ndk" 2>/dev/null | tr '\n' ' ')"
-          } | tr '\n' ' | ')
-          echo "$STATE"
-          echo "::error file=.github/workflows/ci.yml,title=SDK-STATE-PROBE::$STATE"
-          exit 1
-
       - name: Provision NDK (direct download)
         run: |
           NDK_DIR="$ANDROID_HOME/ndk/${NDK_VERSION}"
@@ -102,10 +86,10 @@ jobs:
             "build-tools;35.0.0" \
             > "$RUNNER_TEMP/sdkinstall.log" 2>&1 || rc=$?
           if [ $rc -ne 0 ]; then
-            # Gradle/AGP can still auto-download missing pieces (the runner
-            # image exports android-sdk-license), so this is a warning only —
-            # but fail the build if the pieces are actually absent afterwards.
-            echo "::error file=.github/workflows/ci.yml,title=SDK-INSTALL-WARN::rc=$rc | $(tail -20 "$RUNNER_TEMP/sdkinstall.log" | tr '\n' ' ')"
+            # sdkmanager is unreliable on the runner image; Gradle/AGP can
+            # auto-download missing pieces (the image exports
+            # android-sdk-license), so only the existence check below gates.
+            echo "sdkmanager --install exited $rc (ignored): $(tail -5 "$RUNNER_TEMP/sdkinstall.log" | tr '\n' ' ')"
           fi
           missing=""
           [ -d "$ANDROID_HOME/platforms/android-35" ] || missing="$missing platforms/android-35"
