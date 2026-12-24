@@ -30,7 +30,7 @@ unsafe impl Sync for AndroidBridge {}
 /// process lifetime anyway).
 fn run_on_jvm<R>(vm: &JavaVM, f: impl FnOnce(&mut JNIEnv) -> Result<R, String>) -> Result<R, String> {
     match vm.get_env() {
-        Ok(env) => f(&mut env),
+        Ok(mut env) => f(&mut env),
         Err(_) => {
             let mut env = vm
                 .attach_current_thread_permanently()

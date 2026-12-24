@@ -48,7 +48,7 @@ pub struct Terract {
     pub config: Config,
     runtime: Mutex<Option<tokio::runtime::Runtime>>,
     http_task: Mutex<Option<tokio::task::JoinHandle<()>>>,
-    ftp_shutdown: tokio::sync::oneshot::Sender<libunftp::options::Shutdown>,
+    ftp_shutdown: Mutex<Option<tokio::sync::oneshot::Sender<libunftp::options::Shutdown>>>,
 }
 
 /// True while servers are running (checked from JNI and the web UI).
@@ -109,7 +109,7 @@ pub fn start(config: Config) -> Result<Arc<Terract>, Error> {
         config: config.clone(),
         runtime: Mutex::new(Some(runtime)),
         http_task: Mutex::new(None),
-        ftp_shutdown: ftp_shutdown_tx,
+        ftp_shutdown: Mutex::new(Some(ftp_shutdown_tx)),
     });
 
     let state = Arc::new(http::AppState {
@@ -156,9 +156,11 @@ impl Terract {
         {
             return; // already stopped
         }
-        let _ = self
-            .ftp_shutdown
-            .send(libunftp::options::Shutdown::new().grace_period(Duration::from_secs(3)));
+        if let Some(tx) = self.ftp_shutdown.lock().ok().and_then(|mut g| g.take()) {
+            let _ = tx.send(
+                libunftp::options::Shutdown::new().grace_period(Duration::from_secs(3)),
+            );
+        }
         if let Some(handle) = self.http_task.lock().ok().and_then(|mut g| g.take()) {
             handle.abort();
         }
