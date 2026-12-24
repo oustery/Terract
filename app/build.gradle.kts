@@ -12,11 +12,35 @@ android {
         applicationId = "com.oustery.terract"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = (findProperty("terractVersionCode") as? String)?.toIntOrNull() ?: 1
+        versionName = (findProperty("terractVersionName") as? String) ?: "0.1.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
+        // Publish one universal APK plus per-ABI APKs (arm64-v8a, armeabi-v7a).
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a")
+                isUniversalApk = true
+            }
+        }
+    }
+
+    signingConfigs {
+        // CI (or a release pipeline) can provide keystore material through
+        // environment variables; see .github/workflows/release.yml.
+        create("ci") {
+            val keystore = System.getenv("TERRACT_KEYSTORE")
+            if (keystore != null) {
+                storeFile = file(keystore)
+                storePassword = System.getenv("TERRACT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("TERRACT_KEY_ALIAS")
+                keyPassword = System.getenv("TERRACT_KEY_PASSWORD")
+            }
         }
     }
 
@@ -27,6 +51,13 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Sign with the CI/release keystore when available; otherwise fall
+            // back to the debug key so the APK is always installable.
+            if (System.getenv("TERRACT_KEYSTORE") != null) {
+                signingConfig = signingConfigs.getByName("ci")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 

@@ -1,0 +1,177 @@
+name: Release
+
+# Automatic release pipeline:
+#   - pushing a tag v* (e.g. v0.2.0) builds the release APKs and publishes
+#     them to the repository's GitHub Releases section;
+#   - "Run workflow" (workflow_dispatch) does the same from a branch, with an
+#     optional version input (defaults to a dev-<date>-<sha> tag).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, e.g. 0.1.0 (used for manual runs)"
+        required: false
+        default: ""
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build & publish release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version / tag
+        id: ver
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+            VERSION="${VERSION#v}"
+          else
+            VERSION="dev-$(date +%Y.%m.%d)-$(git rev-parse --short HEAD)"
+          fi
+          CODE=1
+          if [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            CODE=$(( (10#${BASH_REMATCH[1]}) * 10000 + (10#${BASH_REMATCH[2]}) * 100 + (10#${BASH_REMATCH[3]}) ))
+          fi
+          {
+            echo "version=$VERSION"
+            echo "version_code=$CODE"
+            echo "tag=v$VERSION"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION (code $CODE), tag: v$VERSION"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses > /dev/null
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;26.3.11129906"
+
+      - name: Set up Rust (targets come from rust/rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust->target
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Configure Android environment
+        run: |
+          {
+            echo "sdk.dir=${ANDROID_HOME}"
+            echo "ndk.dir=${ANDROID_HOME}/ndk/26.3.11129906"
+          } > local.properties
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/26.3.11129906" >> "$GITHUB_ENV"
+
+      - name: Configure signing key
+        run: |
+          if [ -n "${{ secrets.TERRACT_KEYSTORE_BASE64 }}" ]; then
+            # Stable store key from repository secrets.
+            echo "${{ secrets.TERRACT_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/terract.keystore"
+            {
+              echo "TERRACT_KEYSTORE=$RUNNER_TEMP/terract.keystore"
+              echo "TERRACT_KEYSTORE_PASSWORD=${{ secrets.TERRACT_KEYSTORE_PASSWORD }}"
+              echo "TERRACT_KEY_ALIAS=${{ secrets.TERRACT_KEY_ALIAS }}"
+              echo "TERRACT_KEY_PASSWORD=${{ secrets.TERRACT_KEY_PASSWORD }}"
+            } >> "$GITHUB_ENV"
+          else
+            # Throwaway CI key: every auto-release is signed consistently
+            # within the run, but with a different key across runs.
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/terract-ci.keystore" \
+              -alias terract-ci \
+              -keyalg RSA -keysize 2048 -validity 10950 \
+              -storepass "terract-ci-store" -keypass "terract-ci-key" \
+              -dname "CN=Terract CI, OU=DevOps, O=Terract, L=CI, ST=CI, C=US"
+            {
+              echo "TERRACT_KEYSTORE=$RUNNER_TEMP/terract-ci.keystore"
+              echo "TERRACT_KEYSTORE_PASSWORD=terract-ci-store"
+              echo "TERRACT_KEY_ALIAS=terract-ci"
+              echo "TERRACT_KEY_PASSWORD=terract-ci-key"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Rust core (arm64-v8a + armeabi-v7a)
+        working-directory: rust
+        run: cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build release APKs
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace \
+            -PterractVersionName="${{ steps.ver.outputs.version }}" \
+            -PterractVersionCode="${{ steps.ver.outputs.version_code }}"
+
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          VER="${{ steps.ver.outputs.version }}"
+          for apk in app/build/outputs/apk/release/*.apk; do
+            base="$(basename "$apk")"
+            case "$base" in
+              app-release.apk) out="terract-v${VER}-universal.apk" ;;
+              app-release-*.apk) out="terract-v${VER}-${base#app-release-}.apk" ;;
+              *) out="terract-v${VER}-${base}" ;;
+            esac
+            cp "$apk" "dist/$out"
+          done
+          ls -la dist/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Terract v${{ steps.ver.outputs.version }}
+          body: |
+            Terract v${{ steps.ver.outputs.version }} — Android NAS: HTTP + FTP servers in Rust, Material 3 UI.
+
+            **Install**
+            - `terract-v${{ steps.ver.outputs.version }}-universal.apk` — works on arm64-v8a and armeabi-v7a devices.
+            - Per-ABI APKs are smaller.
+            - Enable "install unknown apps" for your browser/file manager; the APK is signed with a CI key, so
+              upgrading across auto-releases may require uninstalling first (configure the `TERRACT_KEYSTORE_*`
+              repository secrets for a stable store key).
+
+            **Connect**
+            1. Start the servers in the app and note the web URL and the access token.
+            2. Open the URL in your computer's browser (paste the token), or connect via FTP:
+               port 2121, any user, password = the access token.
+
+            _Built automatically from commit ${GITHUB_SHA}_
+          files: dist/*.apk
+          draft: false
+          prerelease: false
