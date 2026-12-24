@@ -62,8 +62,8 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/files/download", get(download_file))
         .route("/clipboard", get(get_clipboard).post(set_clipboard))
         .route("/server/stop", post(stop_server))
-        .with_state(state.clone())
-        .layer(axum::middleware::from_fn(auth_middleware));
+        .layer(axum::middleware::from_fn_with_state(state.clone(), auth_middleware))
+        .with_state(state);
 
     Router::new()
         .route("/", get(index))

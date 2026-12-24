@@ -61,6 +61,7 @@ pub fn list_dir(root: &Path, rel: &str) -> Result<Vec<EntryInfo>, String> {
         let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
         let modified = meta
             .as_ref()
+            .ok()
             .and_then(|m| m.modified().ok())
             .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
             .map(|d| d.as_secs())
