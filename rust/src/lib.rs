@@ -70,6 +70,18 @@ pub fn generate_token() -> Result<String, Error> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Verifies that `0.0.0.0:<port>` can be bound. The test listener is dropped
+/// immediately, so the port is free again when this returns.
+fn ensure_port_available(port: u16) -> Result<(), Error> {
+    match std::net::TcpListener::bind(("0.0.0.0", port)) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => Err(Error::Port(format!(
+            "port {port} is already in use"
+        ))),
+        Err(e) => Err(Error::Port(format!("port {port} is not available: {e}"))),
+    }
+}
+
 /// Constant-time string comparison for the access token.
 pub fn constant_time_eq(a: &str, b: &str) -> bool {
     let (a, b) = (a.as_bytes(), b.as_bytes());
@@ -92,6 +104,18 @@ pub fn start(config: Config) -> Result<Arc<Terract>, Error> {
     if !config.root.is_dir() {
         std::fs::create_dir_all(&config.root)?;
     }
+
+    // Preflight: fail fast (with a readable error) instead of spawning
+    // servers that quietly die on a bind error — before this check a busy
+    // or duplicated port produced a "running" state with a dead server.
+    if config.http_port == config.ftp_port {
+        return Err(Error::Port(format!(
+            "HTTP and FTP ports must differ (both are {})",
+            config.http_port
+        )));
+    }
+    ensure_port_available(config.http_port)?;
+    ensure_port_available(config.ftp_port)?;
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -161,6 +185,9 @@ impl Terract {
                 libunftp::options::Shutdown::new().grace_period(Duration::from_secs(3)),
             );
         }
+        // Give the in-flight HTTP response (e.g. the web UI's "Stop server"
+        // click) a moment to flush before the task is aborted.
+        std::thread::sleep(Duration::from_millis(200));
         if let Some(handle) = self.http_task.lock().ok().and_then(|mut g| g.take()) {
             handle.abort();
         }

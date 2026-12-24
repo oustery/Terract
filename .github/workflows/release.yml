@@ -217,10 +217,10 @@ jobs:
             } >> "$GITHUB_ENV"
           fi
 
-      - name: Build Rust core (arm64-v8a + armeabi-v7a)
+      - name: Build Rust core (arm64-v8a + armeabi-v7a + x86_64)
         working-directory: rust
         run: |
-          if ! cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release \
+          if ! cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release \
             > "$RUNNER_TEMP/cargonkd.log" 2>&1; then
             CLEAN=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cargonkd.log")
             N=$(printf '%s\n' "$CLEAN" | grep -c "^error" || true)
@@ -262,6 +262,7 @@ jobs:
               app-universal-release.apk|app-release.apk) out="terract-v${VER}-universal.apk" ;;
               app-arm64-v8a-release.apk|app-release-arm64-v8a.apk) out="terract-v${VER}-arm64-v8a.apk" ;;
               app-armeabi-v7a-release.apk|app-release-armeabi-v7a.apk) out="terract-v${VER}-armeabi-v7a.apk" ;;
+              app-x86_64-release.apk|app-release-x86_64.apk) out="terract-v${VER}-x86_64.apk" ;;
               *) out="terract-v${VER}-${base}" ;;
             esac
             cp "$apk" "dist/$out"
@@ -277,7 +278,7 @@ jobs:
             Terract v${{ steps.ver.outputs.version }} — Android NAS: HTTP + FTP servers in Rust, Material 3 UI.
 
             **Install**
-            - `terract-v${{ steps.ver.outputs.version }}-universal.apk` — works on arm64-v8a and armeabi-v7a devices.
+            - `terract-v${{ steps.ver.outputs.version }}-universal.apk` — works on arm64-v8a, armeabi-v7a devices and x86_64 emulators.
             - Per-ABI APKs are smaller.
             - Enable "install unknown apps" for your browser/file manager; the APK is signed with a CI key, so
               upgrading across auto-releases may require uninstalling first (configure the `TERRACT_KEYSTORE_*`

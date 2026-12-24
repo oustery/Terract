@@ -64,10 +64,13 @@ for path in rs_files:
           f"no placeholders: {path.relative_to(ROOT)}")
 
 # 4. JNI symbol names match Kotlin declarations ----------------------------
+# Every `external fun` in NativeBridge must have a matching exported symbol
+# in rust/src/jni.rs (catches renames of the JNI contract).
 kotlin = (ROOT / "app/src/main/java/com/oustery/terract/bridge/NativeBridge.kt").read_text()
 rust_jni = (ROOT / "rust/src/jni.rs").read_text()
-for method in ("nativeStart", "nativeStop", "nativeIsRunning"):
-    check(f"external fun {method}" in kotlin, f"Kotlin declares {method}")
+methods = re.findall(r"external fun (\w+)", kotlin)
+check(len(methods) >= 4, f"Kotlin declares JNI methods ({len(methods)} found)")
+for method in methods:
     check(f"Java_com_oustery_terract_bridge_NativeBridge_{method}" in rust_jni,
           f"Rust exports JNI symbol for {method}")
 

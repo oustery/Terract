@@ -57,6 +57,9 @@ fn router(state: Arc<AppState>) -> Router {
             "/files",
             get(list_files).post(upload_file).delete(delete_entry),
         )
+        // `POST /api/files` is the canonical upload route; the explicit
+        // `/files/upload` spelling is what the web UI and the README use.
+        .route("/files/upload", post(upload_file))
         .route("/files/mkdir", post(make_dir))
         .route("/files/rename", post(rename_entry))
         .route("/files/download", get(download_file))

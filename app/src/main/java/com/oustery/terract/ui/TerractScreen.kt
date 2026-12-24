@@ -93,6 +93,14 @@ fun TerractScreen() {
             token = cfg.token
             if (running) {
                 clipboard = readClipboard(context)
+            } else {
+                // Show a failed start (e.g. port busy) instead of leaving the
+                // user with a silent "stopped" state.
+                val startError = TerractService.lastStartError
+                if (startError.isNotEmpty()) {
+                    TerractService.lastStartError = ""
+                    toast = "Start failed: $startError"
+                }
             }
             delay(2500)
         }
@@ -107,6 +115,10 @@ fun TerractScreen() {
         val ftp = ftpPortText.toIntOrNull()
         if (http == null || ftp == null || http !in 1024..65535 || ftp !in 1024..65535) {
             portError = "Ports must be numbers between 1024 and 65535"
+            return
+        }
+        if (http == ftp) {
+            portError = "HTTP and FTP ports must be different"
             return
         }
         portError = null

@@ -460,6 +460,11 @@ async function loadFiles() {
         dl.onclick = () => downloadFile(e);
         actTd.appendChild(dl);
       }
+      const ren = document.createElement("button");
+      ren.className = "ghost";
+      ren.textContent = "Rename";
+      ren.onclick = () => renameEntry(e);
+      actTd.appendChild(ren);
       const del = document.createElement("button");
       del.className = "ghost danger";
       del.title = "Delete";
@@ -493,12 +498,36 @@ async function downloadFile(e) {
 }
 
 async function deleteEntry(e) {
-  const label = e.path + (e.is_dir ? " (must be empty)" : "");
+  const label = e.path + (e.is_dir ? " and everything inside it" : "");
   if (!confirm("Delete " + label + "?")) return;
   try {
     const res = await api("/files?path=" + encodeURIComponent(e.path), { method: "DELETE" });
     if (res) {
       toast("Deleted " + e.name);
+      loadFiles();
+    }
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function renameEntry(e) {
+  const name = prompt("Rename " + e.name + " to:", e.name);
+  if (!name || !name.trim() || name.trim() === e.name) return;
+  const clean = name.trim();
+  if (clean.includes("/") || clean === "." || clean === "..") {
+    toast("Invalid name: no slashes allowed");
+    return;
+  }
+  const parent = e.path.includes("/") ? e.path.slice(0, e.path.lastIndexOf("/")) : "";
+  const target = joinPath(parent, clean);
+  try {
+    const res = await api(
+      "/files/rename?from=" + encodeURIComponent(e.path) + "&to=" + encodeURIComponent(target),
+      { method: "POST" }
+    );
+    if (res) {
+      toast("Renamed " + e.name + " → " + clean);
       loadFiles();
     }
   } catch (err) {

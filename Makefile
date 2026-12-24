@@ -2,9 +2,9 @@ SHELL := /bin/bash
 
 .PHONY: native app desktop install clean check
 
-## Compile the Rust core into app/src/main/jniLibs (arm64-v8a + armeabi-v7a)
+## Compile the Rust core into app/src/main/jniLibs (arm64-v8a + armeabi-v7a + x86_64)
 native:
-	cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release
+	cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release
 
 ## Full debug APK (native + Gradle)
 app: native

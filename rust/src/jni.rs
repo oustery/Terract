@@ -9,6 +9,22 @@ use jni::JNIEnv;
 use crate::bridge::AndroidBridge;
 use crate::{Config, INSTANCE};
 
+/// Reason of the last failed `nativeStart` (so the Kotlin UI can show it
+/// instead of a silent "stopped").
+static LAST_START_ERROR: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+fn set_last_error(msg: &str) {
+    if let Ok(mut g) = LAST_START_ERROR.lock() {
+        *g = Some(msg.to_string());
+    }
+}
+
+fn clear_last_error() {
+    if let Ok(mut g) = LAST_START_ERROR.lock() {
+        *g = None;
+    }
+}
+
 fn empty_string(env: &JNIEnv) -> jstring {
     env.new_string("")
         .map(|s| s.into_raw())
@@ -26,6 +42,7 @@ pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStart(
 ) -> jstring {
     let fail = |env: &JNIEnv, msg: &str| -> jstring {
         eprintln!("terract: nativeStart failed: {msg}");
+        set_last_error(msg);
         empty_string(env)
     };
 
@@ -61,15 +78,35 @@ pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStart(
     };
 
     match crate::start(config) {
-        Ok(_) => match env.new_string(&token_for_return) {
-            Ok(s) => s.into_raw(),
-            Err(e) => {
-                eprintln!("terract: cannot return token: {e}");
-                empty_string(&env)
+        Ok(_) => {
+            clear_last_error();
+            match env.new_string(&token_for_return) {
+                Ok(s) => s.into_raw(),
+                Err(e) => {
+                    eprintln!("terract: cannot return token: {e}");
+                    empty_string(&env)
+                }
             }
-        },
+        }
         Err(e) => fail(&env, &e.to_string()),
     }
+}
+
+/// The human-readable reason of the last failed `nativeStart` ("" if none or
+/// if the last start succeeded).
+#[no_mangle]
+pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeLastError(
+    mut env: JNIEnv,
+    _class: JClass,
+) -> jstring {
+    let msg = LAST_START_ERROR
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .unwrap_or_default();
+    env.new_string(msg)
+        .map(|s| s.into_raw())
+        .unwrap_or_else(|_| std::ptr::null_mut())
 }
 
 #[no_mangle]

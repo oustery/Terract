@@ -15,6 +15,9 @@ pub enum Error {
     #[error("servers are already running")]
     AlreadyRunning,
 
+    #[error("port error: {0}")]
+    Port(String),
+
     #[error("failed to generate token: {0}")]
     Token(#[from] getrandom::Error),
 
