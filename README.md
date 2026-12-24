@@ -151,10 +151,10 @@ All `/api/*` routes require `Authorization: Bearer <token>`.
 Two workflows live in `.github/workflows/`:
 
 - **`ci.yml`** — on every push to `master`/`arena/**` and on PRs: sets up
-  JDK 17, Android SDK 35 + NDK 26.3, Rust (targets from
-  `rust/rust-toolchain.toml`), compiles the Rust core for `arm64-v8a` and
-  `armeabi-v7a` with `cargo-ndk`, then builds the debug APK. Cargo and Gradle
-  caches keep reruns fast.
+  JDK 17, Android SDK 35 (NDK 27.3, preinstalled on the runner), Rust
+  (targets from `rust/rust-toolchain.toml`), compiles the Rust core for
+  `arm64-v8a` and `armeabi-v7a` with `cargo-ndk`, then builds the debug APK.
+  Cargo and Gradle caches keep reruns fast.
 - **`release.yml`** — builds release APKs and publishes them to the
   repository's **Releases** section:
   - **automatically on tag push**: `git tag v0.2.0 && git push origin v0.2.0`;

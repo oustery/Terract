@@ -11,7 +11,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  NDK_VERSION: "26.3.11129906"
+  # NDK preinstalled on the ubuntu-latest runner image (also works with
+  # Rust's android targets); if missing, we download the exact archive via
+  # its URL from Google's repository XML.
+  NDK_VERSION: "27.3.13750724"
 
 jobs:
   build:
@@ -58,22 +61,48 @@ jobs:
           echo "using: ${{ steps.sdkmgr.outputs.path }}"
           echo "::notice file=.github/workflows/ci.yml,title=SDKMANAGER::sdkmanager at ${{ steps.sdkmgr.outputs.path }}; ANDROID_HOME=$ANDROID_HOME"
 
-      - name: Provision NDK (direct download)
+      - name: Provision NDK
         run: |
           NDK_DIR="$ANDROID_HOME/ndk/${NDK_VERSION}"
           if [ -f "$NDK_DIR/source.properties" ]; then
             echo "NDK $NDK_VERSION already present"
           else
-            echo "Downloading NDK r26c (~1.1 GB)..."
-            curl -fsSL -o "$RUNNER_TEMP/ndk.zip" \
-              "https://dl.google.com/android/repository/android-ndk-r26c.zip"
+            echo "NDK $NDK_VERSION not in image — resolving archive URL from Google repo XML..."
+            curl -fsSL -o "$RUNNER_TEMP/repo.xml" \
+              "https://dl.google.com/android/repository/repository2-3.xml"
+            URL=$(python3 -c '
+              import re, sys
+              ver = sys.argv[1]
+              data = open("/home/runner/work/_temp/repo.xml", encoding="utf-8").read()
+              m = re.search(r"<remotePackage path=\"ndk;%s\".*?</remotePackage>" % re.escape(ver), data, re.S)
+              if m:
+                  urls = re.findall(r"<url>(.*?)</url>", m.group(0))
+                  print(urls[0] if urls else "")
+              else:
+                  avail = re.findall(r"<remotePackage path=\"(ndk;2[67]\.[^\"]+)\"", data)
+                  print("NOTFOUND available=" + ",".join(sorted(set(avail))[:20]))
+            ' "$NDK_VERSION")
+            case "$URL" in
+              NOTFOUND*)
+                echo "::error file=.github/workflows/ci.yml,title=NDK::ndk;${NDK_VERSION} not in repository XML. $URL"
+                exit 1 ;;
+              "")
+                echo "::error file=.github/workflows/ci.yml,title=NDK::no archive URL found for ndk;${NDK_VERSION}"
+                exit 1 ;;
+            esac
+            echo "Downloading $URL"
+            curl -fsSL -o "$RUNNER_TEMP/ndk.zip" "$URL"
             mkdir -p "$ANDROID_HOME/ndk-tmp"
             unzip -q "$RUNNER_TEMP/ndk.zip" -d "$ANDROID_HOME/ndk-tmp"
-            mv "$ANDROID_HOME/ndk-tmp/android-ndk-r26c" "$NDK_DIR"
+            SRC=$(ls -d "$ANDROID_HOME/ndk-tmp"/*/ | head -1)
+            mv "${SRC%/}" "$NDK_DIR"
             rm -rf "$ANDROID_HOME/ndk-tmp" "$RUNNER_TEMP/ndk.zip"
           fi
-          ls "$NDK_DIR" | head -5
-          cat "$NDK_DIR/source.properties" 2>/dev/null
+          if [ ! -f "$NDK_DIR/source.properties" ]; then
+            echo "::error file=.github/workflows/ci.yml,title=NDK::NDK $NDK_VERSION missing after provisioning"
+            exit 1
+          fi
+          cat "$NDK_DIR/source.properties" | head -4
 
       - name: Install remaining SDK components (best effort)
         run: |
