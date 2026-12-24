@@ -95,23 +95,21 @@ jobs:
       - name: Accept Android SDK licenses
         run: |
           SM=${{ steps.sdkmgr.outputs.path }}
-          yes | "$SM" --licenses > "$RUNNER_TEMP/licenses.log" 2>&1
-          rc=$?
-          if [ $rc -ne 0 ]; then
-            echo "::warning file=.github/workflows/release.yml,title=LICENSES::rc=$rc $(tail -5 "$RUNNER_TEMP/licenses.log" | tr '\n' ' ')"
+          if ! yes | "$SM" --licenses > "$RUNNER_TEMP/licenses.log" 2>&1; then
+            echo "::warning file=.github/workflows/release.yml,title=LICENSES::$(tail -5 "$RUNNER_TEMP/licenses.log" | tr '\n' ' ')"
           fi
 
       - name: Install Android SDK components
         run: |
           SM=${{ steps.sdkmgr.outputs.path }}
-          "$SM" --install \
+          if ! "$SM" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "ndk;${NDK_VERSION}" > "$RUNNER_TEMP/sdkinstall.log" 2>&1
-          rc=$?
-          if [ $rc -ne 0 ]; then
-            echo "::error file=.github/workflows/release.yml,title=SDK-INSTALL::rc=$rc | ANDROID_HOME=$ANDROID_HOME | $(tail -30 "$RUNNER_TEMP/sdkinstall.log" | tr '\n' ' ')"
+            "ndk;${NDK_VERSION}" > "$RUNNER_TEMP/sdkinstall.log" 2>&1; then
+            echo "::error file=.github/workflows/release.yml,title=SDK-INSTALL::ANDROID_HOME=$ANDROID_HOME | $(tail -40 "$RUNNER_TEMP/sdkinstall.log" | tr '\n' ' ')"
+            echo "--- licenses log ---"
+            tail -10 "$RUNNER_TEMP/licenses.log" 2>&1
             exit 1
           fi
           tail -3 "$RUNNER_TEMP/sdkinstall.log"
@@ -166,11 +164,9 @@ jobs:
       - name: Build Rust core (arm64-v8a + armeabi-v7a)
         working-directory: rust
         run: |
-          cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release \
-            > "$RUNNER_TEMP/cargonkd.log" 2>&1
-          rc=$?
-          if [ $rc -ne 0 ]; then
-            echo "::error file=.github/workflows/release.yml,title=CARGO-NDK::rc=$rc | $(tail -60 "$RUNNER_TEMP/cargonkd.log" | tr '\n' ' ')"
+          if ! cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release \
+            > "$RUNNER_TEMP/cargonkd.log" 2>&1; then
+            echo "::error file=.github/workflows/release.yml,title=CARGO-NDK::$(tail -80 "$RUNNER_TEMP/cargonkd.log" | tr '\n' ' ')"
             exit 1
           fi
           tail -5 "$RUNNER_TEMP/cargonkd.log"
@@ -186,13 +182,11 @@ jobs:
 
       - name: Build release APKs
         run: |
-          ./gradlew :app:assembleRelease --no-daemon --stacktrace \
+          if ! ./gradlew :app:assembleRelease --no-daemon --stacktrace \
             -PterractVersionName="${{ steps.ver.outputs.version }}" \
             -PterractVersionCode="${{ steps.ver.outputs.version_code }}" \
-            > "$RUNNER_TEMP/gradle.log" 2>&1
-          rc=$?
-          if [ $rc -ne 0 ]; then
-            echo "::error file=.github/workflows/release.yml,title=GRADLE-RELEASE::rc=$rc | $(tail -60 "$RUNNER_TEMP/gradle.log" | tr '\n' ' ')"
+            > "$RUNNER_TEMP/gradle.log" 2>&1; then
+            echo "::error file=.github/workflows/release.yml,title=GRADLE-RELEASE::$(tail -80 "$RUNNER_TEMP/gradle.log" | tr '\n' ' ')"
             exit 1
           fi
           tail -8 "$RUNNER_TEMP/gradle.log"
