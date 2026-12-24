@@ -139,6 +139,7 @@ impl SystemBridge for AndroidBridge {
             let obj: &JObject = object.as_ref();
             env.call_method(obj, "onServerStopped", "()V", &[])
                 .map_err(|e| e.to_string())
+                .map(|_| ())
         });
     }
 }
