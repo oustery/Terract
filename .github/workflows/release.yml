@@ -1,0 +1,294 @@
+name: Release
+
+# Automatic release pipeline:
+#   - pushing a tag v* (e.g. v0.2.0) builds the release APKs and publishes
+#     them to the repository's GitHub Releases section;
+#   - "Run workflow" (workflow_dispatch) does the same from a branch, with an
+#     optional version input (defaults to a dev-<date>-<sha> tag).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, e.g. 0.1.0 (used for manual runs)"
+        required: false
+        default: ""
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # NDK preinstalled on the ubuntu-latest runner image (also works with
+  # Rust's android targets); if missing, we download the exact archive via
+  # its URL from Google's repository XML.
+  NDK_VERSION: "27.3.13750724"
+
+jobs:
+  release:
+    name: Build & publish release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version / tag
+        id: ver
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+            VERSION="${VERSION#v}"
+          else
+            VERSION="dev-$(date +%Y.%m.%d)-$(git rev-parse --short HEAD)"
+          fi
+          CODE=1
+          if [[ "$VERSION" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            CODE=$(( (10#${BASH_REMATCH[1]}) * 10000 + (10#${BASH_REMATCH[2]}) * 100 + (10#${BASH_REMATCH[3]}) ))
+          fi
+          {
+            echo "version=$VERSION"
+            echo "version_code=$CODE"
+            echo "tag=v$VERSION"
+          } >> "$GITHUB_OUTPUT"
+          echo "Release version: $VERSION (code $CODE), tag: v$VERSION"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Locate sdkmanager
+        id: sdkmgr
+        run: |
+          CANDIDATES=(
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            "$ANDROID_HOME/cmdline-tools/bin/sdkmanager"
+            "/usr/local/lib/android/cmdline-tools/latest/bin/sdkmanager"
+            "/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager"
+          )
+          for c in "${CANDIDATES[@]}"; do
+            if [ -x "$c" ]; then
+              echo "path=$c" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          if command -v sdkmanager > /dev/null; then
+            echo "path=$(command -v sdkmanager)" >> "$GITHUB_OUTPUT"
+          else
+            echo "cmdline-tools not found, installing..."
+            cd /tmp
+            curl -sSLO https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q commandlinetools-linux-11076708_latest.zip
+            mkdir -p "$ANDROID_HOME/cmdline-tools/latest"
+            mv cmdline-tools/bin cmdline-tools/lib "$ANDROID_HOME/cmdline-tools/latest/"
+            echo "path=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" >> "$GITHUB_OUTPUT"
+          fi
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "using: ${{ steps.sdkmgr.outputs.path }}"
+          echo "::notice file=.github/workflows/release.yml,title=SDKMANAGER::sdkmanager at ${{ steps.sdkmgr.outputs.path }}; ANDROID_HOME=$ANDROID_HOME"
+
+      - name: Provision NDK
+        run: |
+          NDK_DIR="$ANDROID_HOME/ndk/${NDK_VERSION}"
+          if [ -f "$NDK_DIR/source.properties" ]; then
+            echo "NDK $NDK_VERSION already present"
+          else
+            echo "NDK $NDK_VERSION not in image — resolving archive URL from Google repo XML..."
+            curl -fsSL -o "$RUNNER_TEMP/repo.xml" \
+              "https://dl.google.com/android/repository/repository2-3.xml"
+            URL=$(python3 -c '
+              import re, sys
+              ver = sys.argv[1]
+              data = open("/home/runner/work/_temp/repo.xml", encoding="utf-8").read()
+              m = re.search(r"<remotePackage path=\"ndk;%s\".*?</remotePackage>" % re.escape(ver), data, re.S)
+              if m:
+                  urls = re.findall(r"<url>(.*?)</url>", m.group(0))
+                  print(urls[0] if urls else "")
+              else:
+                  avail = re.findall(r"<remotePackage path=\"(ndk;2[67]\.[^\"]+)\"", data)
+                  print("NOTFOUND available=" + ",".join(sorted(set(avail))[:20]))
+            ' "$NDK_VERSION")
+            case "$URL" in
+              NOTFOUND*)
+                echo "::error file=.github/workflows/release.yml,title=NDK::ndk;${NDK_VERSION} not in repository XML. $URL"
+                exit 1 ;;
+              "")
+                echo "::error file=.github/workflows/release.yml,title=NDK::no archive URL found for ndk;${NDK_VERSION}"
+                exit 1 ;;
+            esac
+            echo "Downloading $URL"
+            curl -fsSL -o "$RUNNER_TEMP/ndk.zip" "$URL"
+            mkdir -p "$ANDROID_HOME/ndk-tmp"
+            unzip -q "$RUNNER_TEMP/ndk.zip" -d "$ANDROID_HOME/ndk-tmp"
+            SRC=$(ls -d "$ANDROID_HOME/ndk-tmp"/*/ | head -1)
+            mv "${SRC%/}" "$NDK_DIR"
+            rm -rf "$ANDROID_HOME/ndk-tmp" "$RUNNER_TEMP/ndk.zip"
+          fi
+          if [ ! -f "$NDK_DIR/source.properties" ]; then
+            echo "::error file=.github/workflows/release.yml,title=NDK::NDK $NDK_VERSION missing after provisioning"
+            exit 1
+          fi
+          cat "$NDK_DIR/source.properties" | head -4
+
+      - name: Verify SDK components (best effort)
+        run: |
+          SM=${{ steps.sdkmgr.outputs.path }}
+          yes | "$SM" --licenses > "$RUNNER_TEMP/licenses.log" 2>&1 || true
+          rc=0
+          "$SM" --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            > "$RUNNER_TEMP/sdkinstall.log" 2>&1 || rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "sdkmanager --install exited $rc (ignored): $(tail -5 "$RUNNER_TEMP/sdkinstall.log" | tr '\n' ' ')"
+          fi
+          missing=""
+          [ -d "$ANDROID_HOME/platforms/android-35" ] || missing="$missing platforms/android-35"
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ] || missing="$missing build-tools/35.0.0"
+          [ -d "$ANDROID_HOME/platform-tools" ] || missing="$missing platform-tools"
+          if [ -n "$missing" ]; then
+            echo "::error file=.github/workflows/release.yml,title=SDK-MISSING::$missing"
+            exit 1
+          fi
+
+      - name: Set up Rust (targets come from rust/rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust->target
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Configure Android environment
+        run: |
+          {
+            echo "sdk.dir=${ANDROID_HOME}"
+            echo "ndk.dir=${ANDROID_HOME}/ndk/${NDK_VERSION}"
+          } > local.properties
+          echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Configure signing key
+        run: |
+          if [ -n "${{ secrets.TERRACT_KEYSTORE_BASE64 }}" ]; then
+            # Stable store key from repository secrets.
+            echo "${{ secrets.TERRACT_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/terract.keystore"
+            {
+              echo "TERRACT_KEYSTORE=$RUNNER_TEMP/terract.keystore"
+              echo "TERRACT_KEYSTORE_PASSWORD=${{ secrets.TERRACT_KEYSTORE_PASSWORD }}"
+              echo "TERRACT_KEY_ALIAS=${{ secrets.TERRACT_KEY_ALIAS }}"
+              echo "TERRACT_KEY_PASSWORD=${{ secrets.TERRACT_KEY_PASSWORD }}"
+            } >> "$GITHUB_ENV"
+          else
+            # Throwaway CI key: every auto-release is signed consistently
+            # within the run, but with a different key across runs.
+            # Store and key use the same password (keeps JKS/PKCS12 readers
+            # happy without extra configuration).
+            keytool -genkeypair -v \
+              -keystore "$RUNNER_TEMP/terract-ci.keystore" \
+              -alias terract-ci \
+              -keyalg RSA -keysize 2048 -validity 10950 \
+              -storepass "terract-ci-pass" \
+              -dname "CN=Terract CI, OU=DevOps, O=Terract, L=CI, ST=CI, C=US"
+            # Verify the store is readable before Gradle gets here.
+            keytool -list \
+              -keystore "$RUNNER_TEMP/terract-ci.keystore" \
+              -storepass "terract-ci-pass" > "$RUNNER_TEMP/keytool-list.log" 2>&1 || {
+                echo "::error file=.github/workflows/release.yml,title=KEYSTORE::keytool -list failed: $(tail -5 "$RUNNER_TEMP/keytool-list.log" | tr '\n' ' ')"
+                exit 1
+              }
+            echo "keystore OK: $(grep -c 'terract-ci' "$RUNNER_TEMP/keytool-list.log") entry line(s)"
+            {
+              echo "TERRACT_KEYSTORE=$RUNNER_TEMP/terract-ci.keystore"
+              echo "TERRACT_KEYSTORE_PASSWORD=terract-ci-pass"
+              echo "TERRACT_KEY_ALIAS=terract-ci"
+              echo "TERRACT_KEY_PASSWORD=terract-ci-pass"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Rust core (arm64-v8a + armeabi-v7a)
+        working-directory: rust
+        run: |
+          if ! cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release \
+            > "$RUNNER_TEMP/cargonkd.log" 2>&1; then
+            CLEAN=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cargonkd.log")
+            N=$(printf '%s\n' "$CLEAN" | grep -c "^error" || true)
+            echo "::error file=.github/workflows/release.yml,title=CARGO-NDK::ERRORS=$N | ERRS: $(printf '%s\n' "$CLEAN" | grep -A10 "^error" | head -120 | tr '\n' ' ') | TAIL: $(printf '%s\n' "$CLEAN" | tail -25 | tr '\n' ' ')"
+            exit 1
+          fi
+          tail -5 "$RUNNER_TEMP/cargonkd.log"
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle.properties', 'gradle/libs.versions.toml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: Build release APKs
+        run: |
+          echo "signing env: keystore=${TERRACT_KEYSTORE} alias=${TERRACT_KEY_ALIAS} storepass_len=${#TERRACT_KEYSTORE_PASSWORD} keypass_len=${#TERRACT_KEY_PASSWORD}"
+          if ! ./gradlew :app:assembleRelease --no-daemon --stacktrace \
+            -PterractVersionName="${{ steps.ver.outputs.version }}" \
+            -PterractVersionCode="${{ steps.ver.outputs.version_code }}" \
+            > "$RUNNER_TEMP/gradle.log" 2>&1; then
+            CLEAN=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/gradle.log")
+            echo "::error file=.github/workflows/release.yml,title=GRADLE-RELEASE::WHATWENTWRONG: $(printf '%s\n' "$CLEAN" | grep -A14 "What went wrong" | head -25 | tr '\n' ' ') || ERRORS: $(printf '%s\n' "$CLEAN" | grep -E "^e: |^> Task.*FAILED|error:|Execution failed|A problem occurred" | head -30 | tr '\n' ' ')"
+            exit 1
+          fi
+          tail -8 "$RUNNER_TEMP/gradle.log"
+          ls -la app/build/outputs/apk/release/
+
+      - name: Collect APKs
+        run: |
+          mkdir -p dist
+          VER="${{ steps.ver.outputs.version }}"
+          for apk in app/build/outputs/apk/release/*.apk; do
+            base="$(basename "$apk")"
+            case "$base" in
+              app-universal-release.apk|app-release.apk) out="terract-v${VER}-universal.apk" ;;
+              app-arm64-v8a-release.apk|app-release-arm64-v8a.apk) out="terract-v${VER}-arm64-v8a.apk" ;;
+              app-armeabi-v7a-release.apk|app-release-armeabi-v7a.apk) out="terract-v${VER}-armeabi-v7a.apk" ;;
+              *) out="terract-v${VER}-${base}" ;;
+            esac
+            cp "$apk" "dist/$out"
+          done
+          ls -la dist/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Terract v${{ steps.ver.outputs.version }}
+          body: |
+            Terract v${{ steps.ver.outputs.version }} — Android NAS: HTTP + FTP servers in Rust, Material 3 UI.
+
+            **Install**
+            - `terract-v${{ steps.ver.outputs.version }}-universal.apk` — works on arm64-v8a and armeabi-v7a devices.
+            - Per-ABI APKs are smaller.
+            - Enable "install unknown apps" for your browser/file manager; the APK is signed with a CI key, so
+              upgrading across auto-releases may require uninstalling first (configure the `TERRACT_KEYSTORE_*`
+              repository secrets for a stable store key).
+
+            **Connect**
+            1. Start the servers in the app and note the web URL and the access token.
+            2. Open the URL in your computer's browser (paste the token), or connect via FTP:
+               port 2121, any user, password = the access token.
+
+            _Built automatically from commit ${{ github.sha }}_
+          files: dist/*.apk
+          draft: false
+          prerelease: false

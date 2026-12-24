@@ -55,14 +55,14 @@ pub async fn serve(
     addr: String,
     shutdown_rx: tokio::sync::oneshot::Receiver<Shutdown>,
 ) {
+    let root = state.root.clone();
+    let token = state.token.clone();
     let builder = ServerBuilder::new(Box::new(move || {
-        Filesystem::new(state.root.clone()).unwrap_or_else(|e| {
-            panic!("terract: cannot open FTP root {}: {e}", state.root.display())
+        Filesystem::new(root.clone()).unwrap_or_else(|e| {
+            panic!("terract: cannot open FTP root {}: {e}", root.display())
         })
     }))
-    .authenticator(Arc::new(TokenAuthenticator {
-        token: state.token.clone(),
-    }))
+    .authenticator(Arc::new(TokenAuthenticator { token }))
     .greeting("Terract FTP")
     .passive_ports(50_000..=65_535)
     .idle_session_timeout(600)
@@ -74,7 +74,15 @@ pub async fn serve(
         }
     });
 
-    match builder.listen(addr).await {
+    let server = match builder.build() {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!("FTP: failed to build server: {e}");
+            return;
+        }
+    };
+
+    match server.listen(addr).await {
         Ok(()) => tracing::info!("FTP server stopped"),
         Err(e) => tracing::error!("FTP server failed/stopped: {e}"),
     }

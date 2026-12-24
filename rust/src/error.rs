@@ -19,5 +19,5 @@ pub enum Error {
     Token(#[from] getrandom::Error),
 
     #[error("failed to start the tokio runtime: {0}")]
-    Runtime(#[from] tokio::runtime::RuntimeError),
+    Runtime(#[source] std::io::Error),
 }

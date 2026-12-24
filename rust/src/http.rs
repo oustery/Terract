@@ -62,8 +62,8 @@ fn router(state: Arc<AppState>) -> Router {
         .route("/files/download", get(download_file))
         .route("/clipboard", get(get_clipboard).post(set_clipboard))
         .route("/server/stop", post(stop_server))
-        .layer(axum::middleware::from_fn(auth_middleware))
-        .with_state(state.clone());
+        .layer(axum::middleware::from_fn_with_state(state.clone(), auth_middleware))
+        .with_state(state);
 
     Router::new()
         .route("/", get(index))
@@ -74,8 +74,8 @@ fn router(state: Arc<AppState>) -> Router {
 /// Requires `Authorization: Bearer <token>` on every /api route.
 async fn auth_middleware(
     State(state): State<Arc<AppState>>,
-    req: axum::http::Request,
-    next: axum::extract::Next,
+    req: axum::http::Request<Body>,
+    next: axum::middleware::Next,
 ) -> Response {
     let authorized = req
         .headers()
@@ -169,8 +169,9 @@ async fn upload_file(
     }
     let root = state.root.clone();
     let bytes = body.to_vec();
+    let target = clean.clone();
     let result = tokio::task::spawn_blocking(move || {
-        let full = files::resolve(&root, &clean);
+        let full = files::resolve(&root, &target);
         if let Some(parent) = full.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
@@ -278,7 +279,7 @@ async fn set_clipboard(State(state): State<Arc<AppState>>, body: Json<ClipboardB
     }
 }
 
-async fn stop_server(State(state): State<Arc<AppState>>) -> Response {
+async fn stop_server(State(_state): State<Arc<AppState>>) -> Response {
     // Take the instance out of the registry so concurrent stop calls are
     // no-ops, then stop on a dedicated thread: stop() shuts the runtime down,
     // which must not happen from inside a runtime task.

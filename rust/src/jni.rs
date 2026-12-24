@@ -6,7 +6,7 @@ use jni::objects::{JClass, JObject, JString};
 use jni::sys::{jboolean, jint, jstring};
 use jni::JNIEnv;
 
-use crate::bridge::android::AndroidBridge;
+use crate::bridge::AndroidBridge;
 use crate::{Config, INSTANCE};
 
 fn empty_string(env: &JNIEnv) -> jstring {
@@ -17,7 +17,7 @@ fn empty_string(env: &JNIEnv) -> jstring {
 
 #[no_mangle]
 pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStart(
-    env: JNIEnv,
+    mut env: JNIEnv,
     _class: JClass,
     root_dir: JString,
     http_port: jint,
@@ -34,7 +34,10 @@ pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStart(
     }
 
     let root = match env.get_string(&root_dir) {
-        Ok(s) => s.to_string_lossy().into_owned(),
+        Ok(s) => {
+            let cow: std::borrow::Cow<'_, str> = (&*s).into();
+            cow.into_owned()
+        }
         Err(e) => return fail(&env, &e.to_string()),
     };
 
@@ -46,7 +49,7 @@ pub extern "system" fn Java_com_oustery_terract_bridge_NativeBridge_nativeStart(
 
     let bridge = match AndroidBridge::new(&env, system_bridge) {
         Ok(b) => b,
-        Err(e) => return fail(&env, &e),
+        Err(e) => return fail(&env, &e.to_string()),
     };
 
     let config = Config {

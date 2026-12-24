@@ -50,15 +50,15 @@ object NotificationHelper {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(
-                Notification.Action.Builder(
-                    null,
+                NotificationCompat.Action.Builder(
+                    0,
                     context.getString(R.string.notification_open),
                     openPending
                 ).build()
             )
             .addAction(
-                Notification.Action.Builder(
-                    null,
+                NotificationCompat.Action.Builder(
+                    0,
                     context.getString(R.string.notification_stop),
                     stopPending
                 ).build()
