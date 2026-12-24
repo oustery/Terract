@@ -58,29 +58,63 @@ jobs:
           echo "using: ${{ steps.sdkmgr.outputs.path }}"
           echo "::notice file=.github/workflows/ci.yml,title=SDKMANAGER::sdkmanager at ${{ steps.sdkmgr.outputs.path }}; ANDROID_HOME=$ANDROID_HOME"
 
-      - name: Accept Android SDK licenses
+      - name: Report SDK state (PROBE — always fails, ignore)
         run: |
-          SM=${{ steps.sdkmgr.outputs.path }}
-          if ! yes | "$SM" --licenses > "$RUNNER_TEMP/licenses.log" 2>&1; then
-            echo "::warning file=.github/workflows/ci.yml,title=LICENSES::$(tail -5 "$RUNNER_TEMP/licenses.log" | tr '\n' ' ')"
-          fi
+          STATE=$( {
+            echo "sdkmanager=${{ steps.sdkmgr.outputs.path }}"
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            echo "JAVA_HOME=$JAVA_HOME"
+            java -version 2>&1 | head -1
+            echo "sdk_root: $(ls "$ANDROID_HOME" 2>/dev/null | tr '\n' ' ')"
+            echo "platforms: $(ls "$ANDROID_HOME/platforms" 2>/dev/null | tr '\n' ' ')"
+            echo "build-tools: $(ls "$ANDROID_HOME/build-tools" 2>/dev/null | tr '\n' ' ')"
+            echo "ndk: $(ls "$ANDROID_HOME/ndk" 2>/dev/null | tr '\n' ' ')"
+          } | tr '\n' ' | ')
+          echo "$STATE"
+          echo "::error file=.github/workflows/ci.yml,title=SDK-STATE-PROBE::$STATE"
+          exit 1
 
-      - name: Install Android SDK components
+      - name: Provision NDK (direct download)
+        run: |
+          NDK_DIR="$ANDROID_HOME/ndk/${NDK_VERSION}"
+          if [ -f "$NDK_DIR/source.properties" ]; then
+            echo "NDK $NDK_VERSION already present"
+          else
+            echo "Downloading NDK r26c (~1.1 GB)..."
+            curl -fsSL -o "$RUNNER_TEMP/ndk.zip" \
+              "https://dl.google.com/android/repository/android-ndk-r26c.zip"
+            mkdir -p "$ANDROID_HOME/ndk-tmp"
+            unzip -q "$RUNNER_TEMP/ndk.zip" -d "$ANDROID_HOME/ndk-tmp"
+            mv "$ANDROID_HOME/ndk-tmp/android-ndk-r26c" "$NDK_DIR"
+            rm -rf "$ANDROID_HOME/ndk-tmp" "$RUNNER_TEMP/ndk.zip"
+          fi
+          ls "$NDK_DIR" | head -5
+          cat "$NDK_DIR/source.properties" 2>/dev/null
+
+      - name: Install remaining SDK components (best effort)
         run: |
           SM=${{ steps.sdkmgr.outputs.path }}
-          if ! "$SM" --install \
+          yes | "$SM" --licenses > "$RUNNER_TEMP/licenses.log" 2>&1 || true
+          rc=0
+          "$SM" --install \
             "platform-tools" \
             "platforms;android-35" \
             "build-tools;35.0.0" \
-            "ndk;${NDK_VERSION}" > "$RUNNER_TEMP/sdkinstall.log" 2>&1; then
-            echo "::error file=.github/workflows/ci.yml,title=SDK-INSTALL::ANDROID_HOME=$ANDROID_HOME | $(tail -40 "$RUNNER_TEMP/sdkinstall.log" | tr '\n' ' ')"
-            echo "--- SDK dir ---"
-            ls -la "$ANDROID_HOME" 2>&1 | head -30
-            echo "--- licenses log ---"
-            tail -10 "$RUNNER_TEMP/licenses.log" 2>&1
+            > "$RUNNER_TEMP/sdkinstall.log" 2>&1 || rc=$?
+          if [ $rc -ne 0 ]; then
+            # Gradle/AGP can still auto-download missing pieces (the runner
+            # image exports android-sdk-license), so this is a warning only —
+            # but fail the build if the pieces are actually absent afterwards.
+            echo "::error file=.github/workflows/ci.yml,title=SDK-INSTALL-WARN::rc=$rc | $(tail -20 "$RUNNER_TEMP/sdkinstall.log" | tr '\n' ' ')"
+          fi
+          missing=""
+          [ -d "$ANDROID_HOME/platforms/android-35" ] || missing="$missing platforms/android-35"
+          [ -d "$ANDROID_HOME/build-tools/35.0.0" ] || missing="$missing build-tools/35.0.0"
+          [ -d "$ANDROID_HOME/platform-tools" ] || missing="$missing platform-tools"
+          if [ -n "$missing" ]; then
+            echo "::error file=.github/workflows/ci.yml,title=SDK-MISSING::$missing"
             exit 1
           fi
-          tail -3 "$RUNNER_TEMP/sdkinstall.log"
 
       - name: Set up Rust (targets come from rust/rust-toolchain.toml)
         uses: dtolnay/rust-toolchain@stable
