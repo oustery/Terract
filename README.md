@@ -95,7 +95,7 @@ or manually:
 
 ```sh
 # 1. Compile the Rust core into app/src/main/jniLibs/
-./gradlew cargoNdk        # or: cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a \
+./gradlew cargoNdk        # or: cd rust && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 \
                            #    -o ../app/src/main/jniLibs build --release
 
 # 2. Build the APK
@@ -138,10 +138,10 @@ All `/api/*` routes require `Authorization: Bearer <token>`.
 | `GET  /api/device`           | Device info: name, model, IP(s), battery, ports, root |
 | `GET  /api/files?path=`      | Directory listing ("" = root)                        |
 | `POST /api/files/mkdir?path=`| Create directory (parents included)                  |
-| `POST /api/files/rename`     | `?from=&to=`                                         |
-| `DELETE /api/files?path=`    | Delete file or **empty** directory                   |
+| `POST /api/files/rename?from=&to=` | Rename/move (destination must not exist)  |
+| `DELETE /api/files?path=`    | Delete file or directory (recursively)     |
 | `GET  /api/files/download?path=` | File download (streamed)                        |
-| `POST /api/files/upload?path=`  | Upload raw bytes to the target path            |
+| `POST /api/files?path=` / `POST /api/files/upload?path=` | Upload raw bytes to the target path |
 | `GET  /api/clipboard`        | `{text}` — the phone's primary clip                  |
 | `POST /api/clipboard`        | `{"text": "..."}` — set the phone's primary clip     |
 | `POST /api/server/stop`      | Graceful stop (the service stops itself via JNI)     |
@@ -153,16 +153,16 @@ Two workflows live in `.github/workflows/`:
 - **`ci.yml`** — on every push to `master`/`arena/**` and on PRs: sets up
   JDK 17, Android SDK 35 (NDK 27.3, preinstalled on the runner), Rust
   (targets from `rust/rust-toolchain.toml`), compiles the Rust core for
-  `arm64-v8a` and `armeabi-v7a` with `cargo-ndk`, then builds the debug APK.
-  Cargo and Gradle caches keep reruns fast.
+  `arm64-v8a`, `armeabi-v7a` and `x86_64` with `cargo-ndk`, then builds the
+  debug APK. Cargo and Gradle caches keep reruns fast.
 - **`release.yml`** — builds release APKs and publishes them to the
   repository's **Releases** section:
   - **automatically on tag push**: `git tag v0.2.0 && git push origin v0.2.0`;
   - **manually**: Actions → Release → *Run workflow* (optionally with a
     version input).
 
-The release job produces a **universal APK** (both ABIs) plus **per-ABI APKs**
-(`arm64_v8a`, `armeabi_v7a`) and uploads them as release assets.
+The release job produces a **universal APK** (all ABIs) plus **per-ABI APKs**
+(`arm64_v8a`, `armeabi_v7a`, `x86_64`) and uploads them as release assets.
 
 ### APK signing
 
@@ -205,8 +205,10 @@ base64 -w0 terract-store.jks   # → TERRACT_KEYSTORE_BASE64 secret
   (`target_os = "android"` cfg paths, no Linux capabilities needed —
   `open_ambient_dir` degrades to a plain `O_PATH` open), and CI compiles it
   for both ABIs as part of the build check.
-- The app targets arm64-v8a + armeabi-v7a. x86_64 (emulators) can be added
-  with one more `-t` flag in the `cargoNdk` task.
+- The app targets arm64-v8a + armeabi-v7a + x86_64 (emulators); the universal
+  APK works everywhere, per-ABI APKs are smaller.
+- A failed `nativeStart` (busy port, identical HTTP/FTP ports, missing
+  library) is surfaced in the app UI as a "Start failed: …" toast.
 
 ## License
 

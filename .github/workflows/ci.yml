@@ -148,10 +148,10 @@ jobs:
           } > local.properties
           echo "ANDROID_NDK_HOME=${ANDROID_HOME}/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
-      - name: Build Rust core (arm64-v8a + armeabi-v7a)
+      - name: Build Rust core (arm64-v8a + armeabi-v7a + x86_64)
         working-directory: rust
         run: |
-          if ! cargo ndk -t arm64-v8a -t armeabi-v7a -o ../app/src/main/jniLibs build --release \
+          if ! cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release \
             > "$RUNNER_TEMP/cargonkd.log" 2>&1; then
             CLEAN=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/cargonkd.log")
             N=$(printf '%s\n' "$CLEAN" | grep -c "^error" || true)

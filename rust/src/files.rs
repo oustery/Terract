@@ -100,7 +100,8 @@ pub fn make_dir(root: &Path, rel: &str) -> Result<(), String> {
     std::fs::create_dir_all(&full).map_err(|e| e.to_string())
 }
 
-/// Deletes the file, or the *empty* directory, at `rel`.
+/// Deletes the file, or the directory at `rel` **recursively** (with its
+/// contents). The root itself can never be deleted.
 pub fn delete(root: &Path, rel: &str) -> Result<(), String> {
     let rel = clean_rel(rel);
     if rel.is_empty() {
@@ -111,7 +112,7 @@ pub fn delete(root: &Path, rel: &str) -> Result<(), String> {
         return Err(format!("path not found: {rel}"));
     }
     let result = if full.is_dir() {
-        std::fs::remove_dir(&full)
+        std::fs::remove_dir_all(&full)
     } else {
         std::fs::remove_file(&full)
     };
@@ -119,10 +120,21 @@ pub fn delete(root: &Path, rel: &str) -> Result<(), String> {
 }
 
 /// Renames / moves the entry at `from` to `to` (both relative to `root`).
+///
+/// The destination must not exist: a raw `fs::rename` would silently
+/// overwrite an existing target on the same filesystem, which would be a
+/// data-loss bug, so collisions are rejected explicitly.
 pub fn rename(root: &Path, from: &str, to: &str) -> Result<(), String> {
     let (from, to) = (clean_rel(from), clean_rel(to));
     if from.is_empty() || to.is_empty() {
         return Err("invalid path".into());
     }
-    std::fs::rename(resolve(root, &from), resolve(root, &to)).map_err(|e| e.to_string())
+    if from == to {
+        return Ok(());
+    }
+    let dest = resolve(root, &to);
+    if dest.exists() {
+        return Err(format!("destination already exists: {to}"));
+    }
+    std::fs::rename(resolve(root, &from), &dest).map_err(|e| e.to_string())
 }

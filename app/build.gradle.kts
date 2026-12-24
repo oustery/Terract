@@ -16,15 +16,16 @@ android {
         versionName = (findProperty("terractVersionName") as? String) ?: "0.1.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
 
-        // Publish one universal APK plus per-ABI APKs (arm64-v8a, armeabi-v7a).
+        // Publish one universal APK plus per-ABI APKs (arm64-v8a, armeabi-v7a,
+        // x86_64 for emulators).
         splits {
             abi {
                 isEnable = true
                 reset()
-                include("arm64-v8a", "armeabi-v7a")
+                include("arm64-v8a", "armeabi-v7a", "x86_64")
                 isUniversalApk = true
             }
         }
@@ -122,6 +123,7 @@ val cargoNdk = tasks.register("cargoNdk") {
                 "cargo", "ndk",
                 "-t", "arm64-v8a",
                 "-t", "armeabi-v7a",
+                "-t", "x86_64",
                 "-o", jniLibsDir.absolutePath,
                 "build", "--release"
             )

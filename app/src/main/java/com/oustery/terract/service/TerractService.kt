@@ -29,6 +29,13 @@ class TerractService : Service() {
         @Volatile
         var isRunning: Boolean = false
             private set
+
+        /**
+         * Reason of the last failed start (shown in the UI as a toast).
+         * Cleared by the UI after it has been displayed.
+         */
+        @Volatile
+        var lastStartError: String = ""
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -55,17 +62,26 @@ class TerractService : Service() {
                 return START_NOT_STICKY
             }
 
-            val token = runCatching {
-                NativeBridge.nativeStart(
+            val startResult = runCatching {
+                NativeBridge.startServers(
                     root.absolutePath,
                     config.httpPort,
                     config.ftpPort,
                     SystemBridge(this)
                 )
-            }.getOrDefault("")
+            }
+            val token = startResult.getOrNull().orEmpty()
+            lastStartError = when {
+                token.isNotBlank() -> ""
+                startResult.isFailure ->
+                    startResult.exceptionOrNull()?.message ?: "native start failed"
+                else ->
+                    NativeBridge.lastStartError
+                        .ifEmpty { "nativeStart failed (library missing or ports busy?)" }
+            }
 
             if (token.isBlank()) {
-                Log.e(TAG, "nativeStart failed (library missing or ports busy?)")
+                Log.e(TAG, "nativeStart failed: $lastStartError")
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -94,6 +110,8 @@ class TerractService : Service() {
     }
 
     private fun stopServer() {
+        // A deliberate stop is not a failed start — drop any stale error.
+        lastStartError = ""
         val stopped = runCatching { NativeBridge.nativeStop() }.getOrDefault(false)
         isRunning = false
         wakeLock?.takeIf { it.isHeld }?.release()
