@@ -107,8 +107,8 @@ dependencies {
 // or simply `make native && make app` from the repository root.
 // ---------------------------------------------------------------------------
 
-val rustDir = rootProject.layout.projectDirectory.resolve("rust")
-val jniLibsDir = layout.projectDirectory.resolve("src/main/jniLibs")
+val rustDir = rootProject.layout.projectDirectory.asFile.resolve("rust")
+val jniLibsDir = layout.projectDirectory.asFile.resolve("src/main/jniLibs")
 
 val cargoNdk = tasks.register("cargoNdk") {
     group = "build"
