@@ -193,17 +193,27 @@ jobs:
           else
             # Throwaway CI key: every auto-release is signed consistently
             # within the run, but with a different key across runs.
+            # Store and key use the same password (keeps JKS/PKCS12 readers
+            # happy without extra configuration).
             keytool -genkeypair -v \
               -keystore "$RUNNER_TEMP/terract-ci.keystore" \
               -alias terract-ci \
               -keyalg RSA -keysize 2048 -validity 10950 \
-              -storepass "terract-ci-store" -keypass "terract-ci-key" \
+              -storepass "terract-ci-pass" \
               -dname "CN=Terract CI, OU=DevOps, O=Terract, L=CI, ST=CI, C=US"
+            # Verify the store is readable before Gradle gets here.
+            keytool -list \
+              -keystore "$RUNNER_TEMP/terract-ci.keystore" \
+              -storepass "terract-ci-pass" > "$RUNNER_TEMP/keytool-list.log" 2>&1 || {
+                echo "::error file=.github/workflows/release.yml,title=KEYSTORE::keytool -list failed: $(tail -5 "$RUNNER_TEMP/keytool-list.log" | tr '\n' ' ')"
+                exit 1
+              }
+            echo "keystore OK: $(grep -c 'terract-ci' "$RUNNER_TEMP/keytool-list.log") entry line(s)"
             {
               echo "TERRACT_KEYSTORE=$RUNNER_TEMP/terract-ci.keystore"
-              echo "TERRACT_KEYSTORE_PASSWORD=terract-ci-store"
+              echo "TERRACT_KEYSTORE_PASSWORD=terract-ci-pass"
               echo "TERRACT_KEY_ALIAS=terract-ci"
-              echo "TERRACT_KEY_PASSWORD=terract-ci-key"
+              echo "TERRACT_KEY_PASSWORD=terract-ci-pass"
             } >> "$GITHUB_ENV"
           fi
 
@@ -230,6 +240,7 @@ jobs:
 
       - name: Build release APKs
         run: |
+          echo "signing env: keystore=${TERRACT_KEYSTORE} alias=${TERRACT_KEY_ALIAS} storepass_len=${#TERRACT_KEYSTORE_PASSWORD} keypass_len=${#TERRACT_KEY_PASSWORD}"
           if ! ./gradlew :app:assembleRelease --no-daemon --stacktrace \
             -PterractVersionName="${{ steps.ver.outputs.version }}" \
             -PterractVersionCode="${{ steps.ver.outputs.version_code }}" \
