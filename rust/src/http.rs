@@ -74,8 +74,8 @@ fn router(state: Arc<AppState>) -> Router {
 /// Requires `Authorization: Bearer <token>` on every /api route.
 async fn auth_middleware(
     State(state): State<Arc<AppState>>,
-    req: axum::http::Request,
-    next: axum::extract::Next,
+    req: axum::http::Request<Body>,
+    next: axum::middleware::Next,
 ) -> Response {
     let authorized = req
         .headers()
@@ -169,8 +169,9 @@ async fn upload_file(
     }
     let root = state.root.clone();
     let bytes = body.to_vec();
+    let target = clean.clone();
     let result = tokio::task::spawn_blocking(move || {
-        let full = files::resolve(&root, &clean);
+        let full = files::resolve(&root, &target);
         if let Some(parent) = full.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }

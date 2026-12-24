@@ -74,7 +74,15 @@ pub async fn serve(
         }
     });
 
-    match builder.listen(addr).await {
+    let server = match builder.build() {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::error!("FTP: failed to build server: {e}");
+            return;
+        }
+    };
+
+    match server.listen(addr).await {
         Ok(()) => tracing::info!("FTP server stopped"),
         Err(e) => tracing::error!("FTP server failed/stopped: {e}"),
     }

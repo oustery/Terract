@@ -66,7 +66,7 @@ pub fn is_running() -> bool {
 /// Generates a 64-char hex access token.
 pub fn generate_token() -> Result<String, Error> {
     let mut bytes = [0u8; 32];
-    getrandom::getrandom(&mut bytes)?;
+    getrandom::fill(&mut bytes)?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
